@@ -1,0 +1,351 @@
+"use server";
+
+import connectDB from "@/lib/mongodb";
+import ProductModel from "@/lib/models/Product";
+import SearchHistoryModel from "@/lib/models/SearchHistory";
+import { Product, GoogleSearchItem, ApiResponse } from "@/types";
+import {
+  findDuplicateInArray,
+  normalizeText,
+  removeDuplicates,
+} from "@/utils/duplicateChecker";
+import { validateSearchQuery } from "@/utils/validation";
+
+/**
+ * Search products in database
+ */
+export async function searchInDatabase(
+  query: string
+): Promise<ApiResponse<Product[]>> {
+  try {
+    await connectDB();
+
+    const normalized = normalizeText(query);
+
+    // Text search + regex search
+    const products = await ProductModel.find({
+      $or: [
+        { $text: { $search: query } },
+        { title: { $regex: normalized, $options: "i" } },
+      ],
+    })
+      .sort({ searchCount: -1, lastSearchedAt: -1 })
+      .limit(50)
+      .lean();
+
+    return {
+      success: true,
+      data: products as Product[],
+      message: `${products.length} products found in database`,
+    };
+  } catch (error) {
+    console.error("Database search error:", error);
+    return {
+      success: false,
+      error: "Database search failed",
+    };
+  }
+}
+
+/**
+ * Search products from Google
+ */
+export async function searchFromGoogle(
+  query: string
+): Promise<ApiResponse<Product[]>> {
+  try {
+    const API_KEY = process.env.GOOGLE_API_KEY;
+    const SEARCH_ENGINE_ID = process.env.GOOGLE_SEARCH_ENGINE_ID;
+
+    if (!API_KEY || !SEARCH_ENGINE_ID) {
+      return {
+        success: false,
+        error: "Google API credentials missing",
+      };
+    }
+
+    const response = await fetch(
+      `https://www.googleapis.com/customsearch/v1?` +
+        `key=${API_KEY}&cx=${SEARCH_ENGINE_ID}` +
+        `&q=${encodeURIComponent(query + " Bangladesh")}` +
+        `&searchType=image&num=10` +
+        `&imgSize=large&cr=countryBD&gl=bd`
+    );
+
+    const data = await response.json();
+
+    if (!data.items || data.items.length === 0) {
+      return {
+        success: true,
+        data: [],
+        message: "No products found on Google",
+      };
+    }
+
+    const formattedProducts: Product[] = data.items.map(
+      (item: GoogleSearchItem) => ({
+        id: `product-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        title: item.title || "Product",
+        imageUrl: item.link,
+        thumbnail: item.image.thumbnailLink,
+        contextUrl: item.image.contextLink,
+        width: item.image.width,
+        height: item.image.height,
+        searchCount: 1,
+        addedAt: new Date(),
+        lastSearchedAt: new Date(),
+      })
+    );
+
+    // Remove duplicates
+    const uniqueProducts = removeDuplicates(formattedProducts);
+
+    return {
+      success: true,
+      data: uniqueProducts,
+      message: `${uniqueProducts.length} unique products found`,
+    };
+  } catch (error) {
+    console.error("Google search error:", error);
+    return {
+      success: false,
+      error: "Google search failed",
+    };
+  }
+}
+
+/**
+ * Save products to database with duplicate check
+ */
+export async function saveProductsToDatabase(
+  products: Product[]
+): Promise<ApiResponse<Product[]>> {
+  try {
+    await connectDB();
+
+    const savedProducts: Product[] = [];
+
+    for (const product of products) {
+      // Check for duplicates in database
+      const existingProducts = await ProductModel.find({
+        $or: [
+          { imageUrl: product.imageUrl },
+          { thumbnail: product.thumbnail },
+          { title: { $regex: normalizeText(product.title), $options: "i" } },
+        ],
+      }).lean();
+
+      // Double check with strict duplicate logic
+      const duplicate = findDuplicateInArray(
+        product,
+        existingProducts as Product[]
+      );
+
+      if (duplicate) {
+        // Update search count
+        const updated = await ProductModel.findOneAndUpdate(
+          { _id: duplicate._id },
+          {
+            $inc: { searchCount: 1 },
+            $set: { lastSearchedAt: new Date() },
+          },
+          { new: true }
+        ).lean();
+
+        savedProducts.push(updated as Product);
+      } else {
+        // Save new product
+        const newProduct = await ProductModel.create(product);
+        savedProducts.push(newProduct.toObject() as Product);
+      }
+    }
+
+    return {
+      success: true,
+      data: savedProducts,
+      message: `${savedProducts.length} products saved`,
+    };
+  } catch (error) {
+    console.error("Save products error:", error);
+    return {
+      success: false,
+      error: "Failed to save products",
+    };
+  }
+}
+
+/**
+ * Main search function - orchestrates everything
+ */
+export async function searchProducts(
+  query: string
+): Promise<ApiResponse<Product[]>> {
+  // Validate query
+  const validation = validateSearchQuery(query);
+  if (!validation.valid) {
+    return {
+      success: false,
+      error: validation.error,
+    };
+  }
+
+  try {
+    // Save search history
+    await saveSearchHistory(query);
+
+    // Step 1: Search in database first
+    console.log("🔍 Searching in database...");
+    const dbResult = await searchInDatabase(query);
+
+    if (dbResult.success && dbResult.data && dbResult.data.length > 0) {
+      console.log(`✅ Found ${dbResult.data.length} products in database`);
+
+      // Update lastSearchedAt for these products
+      const validIds = dbResult.data
+        .map((p) => p._id)
+        .filter((id): id is string => id !== undefined);
+
+      if (validIds.length > 0) {
+        await ProductModel.updateMany(
+          { _id: { $in: validIds } },
+          { $set: { lastSearchedAt: new Date() }, $inc: { searchCount: 1 } }
+        );
+      }
+
+      return {
+        success: true,
+        data: dbResult.data,
+        message: "database",
+      };
+    }
+
+    // Step 2: Search from Google
+    console.log("🌐 Searching from Google...");
+    const googleResult = await searchFromGoogle(query);
+
+    if (
+      !googleResult.success ||
+      !googleResult.data ||
+      googleResult.data.length === 0
+    ) {
+      return {
+        success: true,
+        data: [],
+        message: "No products found",
+      };
+    }
+
+    // Step 3: Save to database with duplicate check
+    console.log("💾 Saving to database...");
+    const saveResult = await saveProductsToDatabase(googleResult.data);
+
+    if (!saveResult.success) {
+      return googleResult; // Return Google results even if save fails
+    }
+
+    return {
+      success: true,
+      data: saveResult.data,
+      message: "google",
+    };
+  } catch (error) {
+    console.error("Search products error:", error);
+    return {
+      success: false,
+      error: "Search failed",
+    };
+  }
+}
+
+/**
+ * Save search history
+ */
+async function saveSearchHistory(query: string): Promise<void> {
+  try {
+    await connectDB();
+
+    const normalized = query.toLowerCase().trim();
+
+    await SearchHistoryModel.findOneAndUpdate(
+      { query: normalized },
+      {
+        $inc: { searchCount: 1 },
+        $set: { lastSearched: new Date() },
+      },
+      { upsert: true, new: true }
+    );
+  } catch (error) {
+    console.error("Save search history error:", error);
+  }
+}
+
+/**
+ * Get trending products
+ */
+export async function getTrendingProducts(
+  limit: number = 12
+): Promise<ApiResponse<Product[]>> {
+  try {
+    await connectDB();
+
+    const products = await ProductModel.find()
+      .sort({ searchCount: -1, lastSearchedAt: -1 })
+      .limit(limit)
+      .lean();
+
+    return {
+      success: true,
+      data: products as Product[],
+    };
+  } catch (error) {
+    console.error("Get trending products error:", error);
+    return {
+      success: false,
+      error: "Failed to get trending products",
+    };
+  }
+}
+
+/**
+ * Get product by ID
+ */
+export async function getProductById(
+  id: string
+): Promise<ApiResponse<Product>> {
+  try {
+    await connectDB();
+
+    const product = await ProductModel.findOne({ id }).lean();
+
+    if (!product) {
+      return {
+        success: false,
+        error: "Product not found",
+      };
+    }
+
+    return {
+      success: true,
+      data: product as Product,
+    };
+  } catch (error) {
+    console.error("Get product by ID error:", error);
+    return {
+      success: false,
+      error: "Failed to get product",
+    };
+  }
+}
+
+/**
+ * Get total products count
+ */
+export async function getTotalProductsCount(): Promise<number> {
+  try {
+    await connectDB();
+    return await ProductModel.countDocuments();
+  } catch (error) {
+    console.error("Get total products count error:", error);
+    return 0;
+  }
+}
