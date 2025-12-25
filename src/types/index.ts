@@ -9,8 +9,10 @@ export interface Product {
   width?: number;
   height?: number;
   searchCount: number;
-  addedAt: Date;
-  lastSearchedAt: Date;
+  addedAt: Date | string;
+  lastSearchedAt: Date | string;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
 }
 
 // Review Types
@@ -21,10 +23,12 @@ export interface Review {
   userName: string;
   rating: number;
   comment: string;
-  imageUrl: string; // ImgBB uploaded image
+  imageUrl: string;
   date: string;
-  timestamp: Date;
+  timestamp: Date | string;
   isVerified: boolean;
+  createdAt?: Date | string;
+  updatedAt?: Date | string;
 }
 
 // Search History Types
@@ -58,5 +62,5 @@ export interface ApiResponse<T> {
 // Suggestion Type
 export interface Suggestion {
   text: string;
-  type: "history" | "database" | "ai";
+  type: 'history' | 'database' | 'ai';
 }

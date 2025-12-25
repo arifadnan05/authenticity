@@ -4,10 +4,77 @@ import connectDB from "@/lib/mongodb";
 import ReviewModel from "@/lib/models/Review";
 import { Review, ApiResponse } from "@/types";
 import { sanitizeInput, validateReview } from "@/utils/validation";
-import { uploadImageToImgBB } from "@/utils/imageUpload";
 
 /**
- * Submit a new review
+ * Convert MongoDB document to plain object
+ */
+{ /* eslint-disable-next-line @typescript-eslint/no-explicit-any */ }
+function toPlainObject(doc: any): any {
+  if (!doc) return null;
+
+  const plain = doc.toObject ? doc.toObject() : doc;
+
+  return {
+    ...plain,
+    _id: plain._id?.toString(),
+    timestamp:
+      plain.timestamp instanceof Date
+        ? plain.timestamp.toISOString()
+        : plain.timestamp,
+    createdAt:
+      plain.createdAt instanceof Date
+        ? plain.createdAt.toISOString()
+        : plain.createdAt,
+    updatedAt:
+      plain.updatedAt instanceof Date
+        ? plain.updatedAt.toISOString()
+        : plain.updatedAt,
+  };
+}
+
+/**
+ * Upload image to ImgBB - FIXED for raw file upload
+ */
+async function uploadToImgBB(imageFile: File): Promise<string | null> {
+  const IMGBB_API_KEY = process.env.IMGBB_API_KEY;
+
+  if (!IMGBB_API_KEY) {
+    console.error("ImgBB API key missing");
+    return null;
+  }
+
+  try {
+    // Convert File to base64
+    const arrayBuffer = await imageFile.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    const base64String = buffer.toString("base64");
+
+    // Create form data
+    const formData = new FormData();
+    formData.append("key", IMGBB_API_KEY);
+    formData.append("image", base64String);
+
+    const response = await fetch("https://api.imgbb.com/1/upload", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (data.success && data.data?.url) {
+      return data.data.url;
+    } else {
+      console.error("ImgBB upload failed:", data);
+      return null;
+    }
+  } catch (error) {
+    console.error("Image upload error:", error);
+    return null;
+  }
+}
+
+/**
+ * Submit a new review - FIXED image upload
  */
 export async function submitReview(
   formData: FormData
@@ -63,7 +130,7 @@ export async function submitReview(
 
     // Upload image to ImgBB
     console.log("📤 Uploading image to ImgBB...");
-    const imageUrl = await uploadImageToImgBB(imageFile);
+    const imageUrl = await uploadToImgBB(imageFile);
 
     if (!imageUrl) {
       return {
@@ -87,17 +154,18 @@ export async function submitReview(
 
     // Save to database
     const newReview = await ReviewModel.create(review);
+    const plainReview = toPlainObject(newReview);
 
     return {
       success: true,
-      data: newReview.toObject() as Review,
-      message: "রিভিউ সফলভাবে সাবমিট হয়েছে!",
+      data: plainReview,
+      message: "Review Submitted successfully",
     };
   } catch (error) {
     console.error("Submit review error:", error);
     return {
       success: false,
-      error: "রিভিউ সাবমিট করতে সমস্যা হয়েছে",
+      error: "Failed to submit review. Please try again.",
     };
   }
 }
@@ -115,9 +183,11 @@ export async function getProductReviews(
       .sort({ timestamp: -1 })
       .lean();
 
+    const plainReviews = reviews.map(toPlainObject);
+
     return {
       success: true,
-      data: reviews as Review[],
+      data: plainReviews,
     };
   } catch (error) {
     console.error("Get product reviews error:", error);

@@ -16,7 +16,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         {/* Image Container */}
         <div className="relative aspect-square bg-linear-to-br from-gray-100 to-gray-200 overflow-hidden">
           <Image
-            src={product.thumbnail}
+            src={product.imageUrl}
             alt={product.title}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

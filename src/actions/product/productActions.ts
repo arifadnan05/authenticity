@@ -12,7 +12,38 @@ import {
 import { validateSearchQuery } from "@/utils/validation";
 
 /**
- * Search products in database
+ * Convert MongoDB document to plain object
+ */
+{ /* eslint-disable-next-line @typescript-eslint/no-explicit-any */ }
+function toPlainObject(doc: any): any {
+  if (!doc) return null;
+
+  const plain = doc.toObject ? doc.toObject() : doc;
+
+  return {
+    ...plain,
+    _id: plain._id?.toString(),
+    addedAt:
+      plain.addedAt instanceof Date
+        ? plain.addedAt.toISOString()
+        : plain.addedAt,
+    lastSearchedAt:
+      plain.lastSearchedAt instanceof Date
+        ? plain.lastSearchedAt.toISOString()
+        : plain.lastSearchedAt,
+    createdAt:
+      plain.createdAt instanceof Date
+        ? plain.createdAt.toISOString()
+        : plain.createdAt,
+    updatedAt:
+      plain.updatedAt instanceof Date
+        ? plain.updatedAt.toISOString()
+        : plain.updatedAt,
+  };
+}
+
+/**
+ * Search products in database - FIXED with better search logic
  */
 export async function searchInDatabase(
   query: string
@@ -21,22 +52,29 @@ export async function searchInDatabase(
     await connectDB();
 
     const normalized = normalizeText(query);
+    const keywords = normalized.split(" ").filter((w) => w.length > 2);
 
-    // Text search + regex search
+    if (keywords.length === 0) {
+      return { success: true, data: [], message: "No valid keywords" };
+    }
+
+    // Build better regex pattern
+    const regexPattern = keywords.map((k) => `(?=.*${k})`).join("");
+
     const products = await ProductModel.find({
-      $or: [
-        { $text: { $search: query } },
-        { title: { $regex: normalized, $options: "i" } },
-      ],
+      title: { $regex: regexPattern, $options: "i" },
     })
       .sort({ searchCount: -1, lastSearchedAt: -1 })
       .limit(50)
       .lean();
 
+    // Convert to plain objects
+    const plainProducts = products.map(toPlainObject);
+
     return {
       success: true,
-      data: products as Product[],
-      message: `${products.length} products found in database`,
+      data: plainProducts,
+      message: `${plainProducts.length} products found in database`,
     };
   } catch (error) {
     console.error("Database search error:", error);
@@ -156,7 +194,8 @@ export async function saveProductsToDatabase(
       } else {
         // Save new product
         const newProduct = await ProductModel.create(product);
-        savedProducts.push(newProduct.toObject() as Product);
+        const plainProduct = toPlainObject(newProduct);
+        savedProducts.push(plainProduct);
       }
     }
 
@@ -201,16 +240,14 @@ export async function searchProducts(
       console.log(`✅ Found ${dbResult.data.length} products in database`);
 
       // Update lastSearchedAt for these products
-      const validIds = dbResult.data
+      const productIds = dbResult.data
         .map((p) => p._id)
         .filter((id): id is string => id !== undefined);
 
-      if (validIds.length > 0) {
-        await ProductModel.updateMany(
-          { _id: { $in: validIds } },
-          { $set: { lastSearchedAt: new Date() }, $inc: { searchCount: 1 } }
-        );
-      }
+      await ProductModel.updateMany(
+        { _id: { $in: productIds } },
+        { $set: { lastSearchedAt: new Date() }, $inc: { searchCount: 1 } }
+      );
 
       return {
         success: true,
@@ -293,9 +330,11 @@ export async function getTrendingProducts(
       .limit(limit)
       .lean();
 
+    const plainProducts = products.map(toPlainObject);
+
     return {
       success: true,
-      data: products as Product[],
+      data: plainProducts,
     };
   } catch (error) {
     console.error("Get trending products error:", error);
@@ -324,9 +363,11 @@ export async function getProductById(
       };
     }
 
+    const plainProduct = toPlainObject(product);
+
     return {
       success: true,
-      data: product as Product,
+      data: plainProduct,
     };
   } catch (error) {
     console.error("Get product by ID error:", error);

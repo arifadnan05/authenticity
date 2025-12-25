@@ -35,7 +35,6 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
     setImageFile(file);
     setError("");
 
-    // Preview
     const reader = new FileReader();
     reader.onloadend = () => {
       setImagePreview(reader.result as string);
@@ -55,17 +54,17 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
     setError("");
 
     if (!userName.trim()) {
-      setError("আপনার নাম লিখুন");
+      setError("Please enter your name");
       return;
     }
 
     if (!comment.trim()) {
-      setError("রিভিউ লিখুন");
+      setError("Please write your honest review");
       return;
     }
 
     if (!imageFile) {
-      setError("প্রোডাক্টের ছবি আপলোড করুন");
+      setError("Please upload a product image as proof");
       return;
     }
 
@@ -82,19 +81,18 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
       const result = await submitReview(formData);
 
       if (result.success) {
-        // Reset form
         setUserName("");
         setRating(5);
         setComment("");
         removeImage();
         onSuccess();
-        alert("✅ রিভিউ সফলভাবে সাবমিট হয়েছে!");
+        alert("✅ Review submitted successfully!");
       } else {
         setError(result.error || "Failed to submit review");
       }
     } catch (err) {
       console.error(err);
-      setError("রিভিউ সাবমিট করতে সমস্যা হয়েছে");
+      setError("Failed to submit review");
     } finally {
       setLoading(false);
     }
@@ -102,9 +100,12 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
 
   return (
     <div className="bg-linear-to-br from-blue-50 via-purple-50 to-pink-50 rounded-3xl p-6 md:p-8 shadow-xl border-2 border-white/50">
-      <h3 className="text-2xl font-black text-gray-800 mb-6 flex items-center gap-2">
-        ✍️ আপনার রিভিউ দিন
+      <h3 className="text-2xl font-black text-gray-800 mb-2">
+        ✍️ Share Your Honest Review
       </h3>
+      <p className="text-sm text-gray-600 mb-6">
+        We don’t sell products — just authentic reviews from real users.
+      </p>
 
       {/* Error Message */}
       {error && (
@@ -117,13 +118,13 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
       {/* Name Input */}
       <div className="mb-4">
         <label className="block text-gray-700 font-bold mb-2 text-sm">
-          আপনার নাম *
+          Your Name *
         </label>
         <input
           type="text"
           value={userName}
           onChange={(e) => setUserName(e.target.value)}
-          placeholder="নাম লিখুন..."
+          placeholder="Enter your name..."
           className="w-full px-4 py-3 bg-white rounded-2xl border-2 border-gray-200 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/20 transition-all"
           disabled={loading}
         />
@@ -132,7 +133,7 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
       {/* Rating */}
       <div className="mb-4">
         <label className="block text-gray-700 font-bold mb-2 text-sm">
-          রেটিং দিন *
+          Rate the Product *
         </label>
         <div className="flex gap-2">
           {[1, 2, 3, 4, 5].map((star) => (
@@ -161,25 +162,25 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
       {/* Comment */}
       <div className="mb-4">
         <label className="block text-gray-700 font-bold mb-2 text-sm">
-          আপনার অভিজ্ঞতা *
+          Your Experience *
         </label>
         <textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="এই প্রোডাক্ট সম্পর্কে আপনার সৎ মতামত দিন..."
+          placeholder="Share your honest opinion about this product..."
           className="w-full px-4 py-3 bg-white rounded-2xl border-2 border-gray-200 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/20 transition-all resize-none"
           rows={5}
           disabled={loading}
         />
         <p className="text-xs text-gray-500 mt-1">
-          {comment.length}/1000 অক্ষর
+          {comment.length}/1000 characters
         </p>
       </div>
 
       {/* Image Upload */}
       <div className="mb-6">
         <label className="block text-gray-700 font-bold mb-2 text-sm">
-          প্রোডাক্টের ছবি আপলোড করুন *
+          Upload Product Image *
         </label>
 
         {!imagePreview ? (
@@ -188,11 +189,9 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
             className="border-4 border-dashed border-gray-300 rounded-2xl p-8 text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/50 transition-all"
           >
             <ImageIcon className="w-12 h-12 text-gray-400 mx-auto mb-2" />
-            <p className="text-gray-600 font-semibold">
-              ক্লিক করে ছবি আপলোড করুন
-            </p>
+            <p className="text-gray-600 font-semibold">Click to upload image</p>
             <p className="text-xs text-gray-400 mt-1">
-              JPG, PNG, WEBP (সর্বোচ্চ 5MB)
+              JPG, PNG, WEBP (max 5MB)
             </p>
           </div>
         ) : (
@@ -232,18 +231,18 @@ export default function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
         {loading ? (
           <>
             <Loader2 className="w-5 h-5 animate-spin" />
-            আপলোড হচ্ছে...
+            Uploading...
           </>
         ) : (
           <>
             <Send className="w-5 h-5" />
-            রিভিউ সাবমিট করুন
+            Submit Review
           </>
         )}
       </button>
 
       <p className="text-xs text-center text-gray-500 mt-4">
-        ⚠️ স্প্যাম বা ভুয়া রিভিউ দেবেন না
+        ⚠️ Do not post spam or fake reviews
       </p>
     </div>
   );
