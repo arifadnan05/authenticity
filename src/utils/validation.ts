@@ -114,3 +114,10 @@ export function validateSearchQuery(query: string): {
 
   return { valid: true };
 }
+
+/**
+ * Escape special characters for regex
+ */
+export function escapeRegex(string: string): string {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

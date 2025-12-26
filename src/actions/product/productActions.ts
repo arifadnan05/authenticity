@@ -9,12 +9,14 @@ import {
   normalizeText,
   removeDuplicates,
 } from "@/utils/duplicateChecker";
-import { validateSearchQuery } from "@/utils/validation";
+import { validateSearchQuery, escapeRegex } from "@/utils/validation";
 
 /**
  * Convert MongoDB document to plain object
  */
-{ /* eslint-disable-next-line @typescript-eslint/no-explicit-any */ }
+{
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+}
 function toPlainObject(doc: any): any {
   if (!doc) return null;
 
@@ -58,8 +60,10 @@ export async function searchInDatabase(
       return { success: true, data: [], message: "No valid keywords" };
     }
 
-    // Build better regex pattern
-    const regexPattern = keywords.map((k) => `(?=.*${k})`).join("");
+    // Build better regex pattern with sanitization
+    const regexPattern = keywords
+      .map((k) => `(?=.*${escapeRegex(k)})`)
+      .join("");
 
     const products = await ProductModel.find({
       title: { $regex: regexPattern, $options: "i" },

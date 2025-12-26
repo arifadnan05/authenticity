@@ -20,6 +20,7 @@ export interface Review {
   _id?: string;
   id: string;
   productId: string;
+  userId: string;
   userName: string;
   rating: number;
   comment: string;
@@ -62,5 +63,5 @@ export interface ApiResponse<T> {
 // Suggestion Type
 export interface Suggestion {
   text: string;
-  type: 'history' | 'database' | 'ai';
+  type: "history" | "database" | "ai";
 }

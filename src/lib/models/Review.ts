@@ -14,6 +14,11 @@ const ReviewSchema = new Schema<Review>(
       required: true,
       index: true,
     },
+    userId: {
+      type: String,
+      required: true,
+      index: true,
+    },
     userName: {
       type: String,
       required: true,

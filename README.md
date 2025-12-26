@@ -2,88 +2,80 @@
 
 **Bangladesh's first authentic review platform where you cannot submit a review without uploading a product image.**
 
+> **Status**: 🟢 Production Ready | **Stack**: Next.js 16, MongoDB, TypeScript
+
 ## 🎯 Main Concept
 
 The biggest problem when buying products online is **fake reviews**. People don't know which reviews are genuine and which are fabricated.
 
-**Product Hunt BD** solves this problem with an **Image-Required Review System**. Users cannot submit reviews unless they upload an actual photo of the product they purchased.
+**Authenticity** solves this problem with an **Image-Required Review System**. Users cannot submit reviews unless they upload an actual photo of the product they purchased. We combine this with **Advanced Anonymous User Tracking** to personalize the experience and prevent fraud without requiring sign-ups.
 
-## 💡 Problems This Platform Solves
+## 💡 Key Solutions
 
 ### 1. **Fake Review Prevention** 🚫
-- **Problem**: Online marketplaces are flooded with paid/fake reviews
-- **Solution**: Mandatory product image upload with every review
-- **Result**: Only real buyers can review products
 
-### 2. **Product Discovery Made Easy** 🔍
-- **Problem**: Hard to find and compare products across different sites
-- **Solution**: AI-powered smart search with Google integration
-- **Result**: Find any product instantly, all in one place
+- **Problem**: Marketplaces are flooded with paid/bot reviews.
+- **Solution**: Mandatory product image upload + **Hardware-based User Fingerprinting**.
+- **Result**: 100% genuine reviews from real buyers.
 
-### 3. **Duplicate Product Clutter** 🎭
-- **Problem**: Same product appears multiple times in search results
-- **Solution**: 3-layer duplicate detection system (image matching, title similarity)
-- **Result**: Clean, organized search results
+### 2. **Advanced User Tracking (No Login Required)** 🕵️‍♂️
 
-### 4. **Slow Search Experience** ⚡
-- **Problem**: Searching same products repeatedly wastes time
-- **Solution**: Smart database caching - search once, get instant results forever
-- **Result**: Lightning-fast searches after first lookup
+- **Concept**: We track users anonymously using a sophisticated fingerprinting system (Cookies + Device Info).
+- **Data Collected**:
+  - **Behavior**: Clicks, scrolls, time spent, bounce rate.
+  - **Interests**: Tracks viewed categories and generates an "Interest Score".
+  - **Purchase Intent**: Identifies "High Intent" users based on repetitive viewing behavior.
+- **Benefit**: Personalized recommendations without forcing users to create an account.
 
-### 5. **Spam & Low-Quality Reviews** 🗑️
-- **Problem**: Spam reviews with promotional content or gibberish
-- **Solution**: Advanced spam detection + 5-minute rate limiting
-- **Result**: High-quality, genuine reviews only
+### 3. **Hybrid Smart Search** 🧠
 
-### 6. **No Trending Product Insights** 📊
-- **Problem**: Don't know what others are searching for or buying
-- **Solution**: Trending products section based on search analytics
-- **Result**: See what's popular in Bangladesh right now
+- **Logic**: First searches our **Local MongoDB** (ms latency). If missing, falls back to **Google Custom Search API**, deduplicates results, and caches them forever.
+- **Result**: The database grows smarter with every search. Includes **AI-powered Suggestions**.
 
-## ✨ Key Features
+### 4. **Spam & ReDoS Protection** 🛡️
 
-### 🔐 Authentic Review System
-- **Image Upload Mandatory**: No image = No review
-- **ImgBB Integration**: Reliable image hosting
-- **Spam Protection**: AI-powered spam detection
-- **Rate Limiting**: Prevents review bombing (5-min cooldown)
-- **Star Ratings**: 1-5 star system with average calculation
-
-### 🔍 Smart Search
-- **Database-First**: Searches local cache first (instant results)
-- **Google Fallback**: Auto-searches Google if not in database
-- **AI Suggestions**: Real-time Google autocomplete
-- **Keyword Matching**: Only shows relevant products
-
-### 📊 Product Analytics
-- **Search Count Tracking**: See how many times a product was searched
-- **Trending Products**: Most searched items on homepage
-- **Last Searched Date**: Fresh product information
-
-### 🎨 Modern UI/UX
-- **Mobile-First Design**: Optimized for smartphones
-- **Gen-Z Aesthetic**: Gradients, glassmorphism, smooth animations
-- **Responsive**: Works on all screen sizes
-- **Fast & Smooth**: Optimized performance
+- **Security**:
+  - **ReDoS Protection**: Custom `escapeRegex` utility to prevent Regex Denial of Service attacks.
+  - **Rate Limiting**: Strict 5-minute cooldown per unique user ID.
+  - **File Validation**: Server-side checks for file size (Max 5MB) and type (Images only).
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: Next.js 14, React, TypeScript, Tailwind CSS
-- **Backend**: Next.js Server Actions (no API routes)
-- **Database**: MongoDB with Mongoose
+- **Frontend**: Next.js 16 (App Router), React, TypeScript, Tailwind CSS
+- **Backend**: Server Actions (Zero-API architecture)
+- **Database**: MongoDB (Mongoose with Strict Schema Validation)
+- **Tracking**: Custom `UserTrackingProvider`, FingerprintJS concept
 - **Image Hosting**: ImgBB API
-- **Search**: Google Custom Search API
-- **Icons**: Lucide React
+- **Search**: Google Custom Search JSON API
+
+## 📂 Project Structure
+
+```bash
+src/
+├── actions/            # Server Actions (Backend Logic)
+│   ├── product/       # Product Search & Management
+│   ├── review/        # Review Submission & Uploads
+│   ├── suggestion/    # Smart Search Suggestions
+│   └── tracking/      # User Fingerprinting & Analytics
+├── lib/               # Database Models & Connections
+│   ├── models/        # Mongoose Schemas (AnonymousUser, Product, Review)
+│   └── mongodb.ts     # DB Connection Utility
+├── components/        # UI Components (ReviewForm, ProductList)
+└── app/               # Next.js App Router Pages
+```
 
 ## 🚀 Quick Start
 
 ### 1. Install Dependencies
+
 ```bash
 npm install
 ```
 
 ### 2. Setup Environment Variables
+
 Create `.env.local`:
+
 ```env
 MONGODB_URI=your_mongodb_connection_string
 GOOGLE_API_KEY=your_google_api_key
@@ -93,26 +85,18 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
 ### 3. Run Development Server
+
 ```bash
 npm run dev
 ```
 
-## 🔒 Security Features
+## 📊 Analytics & Insights
 
-- **Input Sanitization**: Prevents XSS attacks
-- **Spam Detection**: Advanced pattern recognition
-- **Rate Limiting**: Anti-spam protection
-- **Image Validation**: File type and size checks
-- **MongoDB Security**: Schema validation & indexing
+The platform now builds a comprehensive **Anonymous Digital Twin** for every visitor:
 
-## 🎯 How It Works
-
-1. **User searches product** → AI suggestions appear
-2. **System checks database** → If found, instant results
-3. **If not found** → Searches Google → Saves to database
-4. **User views product** → Sees all authentic reviews
-5. **User submits review** → Must upload image → Spam check → Saved
-6. **Next user** → Sees authentic review with proof
+- **Session Recording**: Tracks entry/exit pages, duration, and referrals.
+- **Interest Graph**: Calculates scores for categories (e.g., "Electronics: 85%", "Fashion: 20%").
+- **Device Fingerprint**: Tracks OS, Screen Resolution, Browser for fraud detection.
 
 ## 💙 Made for Bangladesh
 

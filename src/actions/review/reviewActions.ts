@@ -8,7 +8,9 @@ import { sanitizeInput, validateReview } from "@/utils/validation";
 /**
  * Convert MongoDB document to plain object
  */
-{ /* eslint-disable-next-line @typescript-eslint/no-explicit-any */ }
+{
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+}
 function toPlainObject(doc: any): any {
   if (!doc) return null;
 
@@ -76,10 +78,45 @@ async function uploadToImgBB(imageFile: File): Promise<string | null> {
 /**
  * Submit a new review - FIXED image upload
  */
+import { getCurrentIds } from "../tracking/userTrackingActions";
+
+// ... (existing imports)
+
+// Validate image file specifically
+function validateImageFile(file: File): { valid: boolean; error?: string } {
+  const MAX_SIZE = 5 * 1024 * 1024; // 5MB
+  const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+  if (file.size > MAX_SIZE) {
+    return { valid: false, error: "Image size must be less than 5MB" };
+  }
+
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    return {
+      valid: false,
+      error: "Only JPG, PNG, and WebP images are allowed",
+    };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Submit a new review - FIXED image upload & security
+ */
 export async function submitReview(
   formData: FormData
 ): Promise<ApiResponse<Review>> {
   try {
+    const { userId } = await getCurrentIds();
+
+    if (!userId) {
+      return {
+        success: false,
+        error: "User session validation failed. Please refresh and try again.",
+      };
+    }
+
     await connectDB();
 
     // Extract form data
@@ -97,6 +134,15 @@ export async function submitReview(
       };
     }
 
+    // Server-side Image Validation
+    const imageValidation = validateImageFile(imageFile);
+    if (!imageValidation.valid) {
+      return {
+        success: false,
+        error: imageValidation.error,
+      };
+    }
+
     // Validate review data
     const validation = validateReview({
       userName: userName.trim(),
@@ -111,10 +157,10 @@ export async function submitReview(
       };
     }
 
-    // Check if user already reviewed recently (spam prevention)
+    // Check if user already reviewed recently (spam prevention by USER ID)
     const recentReview = await ReviewModel.findOne({
       productId,
-      userName: sanitizeInput(userName),
+      userId, // STRICT CHECK
       timestamp: {
         $gte: new Date(Date.now() - 5 * 60 * 1000), // Last 5 minutes
       },
@@ -143,6 +189,7 @@ export async function submitReview(
     const review: Review = {
       id: `review-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       productId,
+      userId,
       userName: sanitizeInput(userName),
       rating,
       comment: sanitizeInput(comment),

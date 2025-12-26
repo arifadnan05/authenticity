@@ -5,6 +5,7 @@ import ProductModel from "@/lib/models/Product";
 import SearchHistoryModel from "@/lib/models/SearchHistory";
 import { Suggestion, ApiResponse } from "@/types";
 import { normalizeText } from "@/utils/duplicateChecker";
+import { escapeRegex } from "@/utils/validation";
 
 /**
  * Get search suggestions from Google
@@ -35,9 +36,10 @@ async function getHistorySuggestions(query: string): Promise<string[]> {
     await connectDB();
 
     const normalized = normalizeText(query);
+    const safeRegex = escapeRegex(normalized);
 
     const history = await SearchHistoryModel.find({
-      query: { $regex: normalized, $options: "i" },
+      query: { $regex: safeRegex, $options: "i" },
     })
       .sort({ searchCount: -1, lastSearched: -1 })
       .limit(3)
